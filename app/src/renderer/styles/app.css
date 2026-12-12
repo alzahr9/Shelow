@@ -1463,7 +1463,7 @@ html[data-theme='light'] .toast {
   transition: width 120ms linear;
 }
 
-/* ------------------------------------------------------------ A9 additions --- */
+/* ------------------------------------------------------- app additions --- */
 .choices--wrap {
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
@@ -2510,3 +2510,4 @@ img.titlebar__mark {
 .quitrow__force:hover {
   background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
+

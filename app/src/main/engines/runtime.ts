@@ -8,7 +8,7 @@ import { app } from 'electron'
 /**
  * Locates the bundled offline runtimes.
  *
- * Dev: `a9/_tools/dl` (downloaded by _tools/dl-models.mjs).
+ * Dev: `_tools/dl` at the repository root (downloaded by `_tools/dl-models.mjs`).
  * Packaged: `resources/runtimes` next to the app.
  * Both can be overridden with GC_RUNTIME_DIR / GC_MODELS_DIR.
  */
@@ -180,4 +180,5 @@ export async function waitForServer(url: string, timeoutMs = 60_000): Promise<vo
 export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
+
 

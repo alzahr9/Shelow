@@ -1,0 +1,15 @@
+# Build output
+node_modules/
+out/
+build.log
+
+# Packaged builds and offline model drops
+dist/
+_tools/
+data/
+
+# Logs and local scratch
+*.log
+tmp/
+.DS_Store
+Thumbs.db

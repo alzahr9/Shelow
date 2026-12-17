@@ -1,0 +1,26 @@
+{
+  "name": "shelow",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Shelow - live meeting copilot",
+  "main": "./out/main/index.js",
+  "author": "Alzahr",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "start": "node scripts/run.mjs",
+    "pack": "node scripts/package.mjs",
+    "pack:slim": "node scripts/package.mjs --slim"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "htm": "^3.1.1",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.18.0",
+    "electron": "^38.0.0",
+    "typescript": "^5.9.0"
+  }
+}

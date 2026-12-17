@@ -196,6 +196,10 @@ const iconSource = path.join(projectDir, 'shelow.ico')
 const version = manifest.version ?? '1.0.0'
 if (fs.existsSync(iconSource)) {
   fs.copyFileSync(iconSource, path.join(outDir, 'shelow.ico'))
+  // The pinned taskbar + desktop shortcuts point at this second name (they were
+  // retargeted to it once to break a stale Windows icon-cache entry). Write it
+  // on every package so the shortcuts never end up with a missing icon file.
+  fs.copyFileSync(iconSource, path.join(outDir, 'shelow-wolf.ico'))
 } else {
   log('warning: shelow.ico missing — shortcuts will use the default Electron icon')
 }
@@ -263,7 +267,6 @@ const bytes = dirSize(outDir)
 log(`done → ${outDir}`)
 log(`size: ${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`)
 log(`launch: "${exeTo}"`)
-
 
 
 

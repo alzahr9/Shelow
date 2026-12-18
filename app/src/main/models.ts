@@ -74,6 +74,17 @@ export const MODELS: ModelSpec[] = [
     note: 'Clearly better wording, about 3x slower — best for re-transcribing a finished call.'
   },
   {
+    id: 'ggml-small.en-q8_0.bin',
+    name: 'Whisper small.en (q8)',
+    kind: 'asr',
+    tier: 'quality',
+    language: 'en',
+    bytes: 264_477_561,
+    ramGb: 1.0,
+    url: `${WHISPER}/ggml-small.en-q8_0.bin`,
+    note: 'Small.en at higher precision (q8_0) — a little sharper than the q5_1 at the same speed.'
+  },
+  {
     id: 'ggml-tiny-q5_1.bin',
     name: 'Whisper tiny (multilingual)',
     kind: 'asr',
@@ -107,6 +118,28 @@ export const MODELS: ModelSpec[] = [
     note: 'Solid multilingual accuracy for recorded calls; slower than real time on CPU.'
   },
   {
+    id: 'ggml-small-q8_0.bin',
+    name: 'Whisper small multilingual (q8)',
+    kind: 'asr',
+    tier: 'quality',
+    language: 'multi',
+    bytes: 264_464_607,
+    ramGb: 1.0,
+    url: `${WHISPER}/ggml-small-q8_0.bin`,
+    note: 'Small multilingual at q8_0 precision — slightly better than the q5_1, same speed.'
+  },
+  {
+    id: 'ggml-medium-q5_0.bin',
+    name: 'Whisper medium (multilingual)',
+    kind: 'asr',
+    tier: 'quality',
+    language: 'multi',
+    bytes: 539_212_467,
+    ramGb: 1.5,
+    url: `${WHISPER}/ggml-medium-q5_0.bin`,
+    note: 'Middle ground between small and large: more accurate across languages, slower than real time on CPU.'
+  },
+  {
     id: 'ggml-large-v3-turbo-q5_0.bin',
     name: 'Whisper large-v3-turbo',
     kind: 'asr',
@@ -116,6 +149,28 @@ export const MODELS: ModelSpec[] = [
     ramGb: 1.9,
     url: `${WHISPER}/ggml-large-v3-turbo-q5_0.bin`,
     note: 'Best accuracy available locally, all languages. Needs a strong CPU; use it for re-transcription, not live capture.'
+  },
+  {
+    id: 'ggml-large-v3-turbo-q8_0.bin',
+    name: 'Whisper large-v3-turbo (q8)',
+    kind: 'asr',
+    tier: 'max',
+    language: 'multi',
+    bytes: 874_188_075,
+    ramGb: 2.4,
+    url: `${WHISPER}/ggml-large-v3-turbo-q8_0.bin`,
+    note: 'Turbo at q8_0 precision — a bit sharper than the q5_0, still only for re-transcription.'
+  },
+  {
+    id: 'ggml-large-v3-q5_0.bin',
+    name: 'Whisper large-v3',
+    kind: 'asr',
+    tier: 'max',
+    language: 'multi',
+    bytes: 1_081_140_203,
+    ramGb: 2.6,
+    url: `${WHISPER}/ggml-large-v3-q5_0.bin`,
+    note: 'The most accurate multilingual Whisper. CPU-only: several times slower than real time — use for re-transcribing a finished recording.'
   },
   {
     id: 'ggml-distil-small.en.bin',

@@ -74,6 +74,21 @@ if (fs.existsSync(parkedData)) {
   log('keeping existing data folder')
   fs.renameSync(dataDir, parkedData)
 }
+// Models downloaded in Settings → Local models land next to the bundled ones in
+// resources/runtimes. They are not in _tools/dl, so the clean step below would
+// delete them. Park them and put them back after the bundled set is copied.
+const runtimesTargetPreview = path.join(outDir, 'resources', 'runtimes')
+const parkedModels = path.join(deliverDir, `.${folderName}-models`)
+if (fs.existsSync(runtimesTargetPreview)) {
+  fs.mkdirSync(parkedModels, { recursive: true })
+  let parked = 0
+  for (const entry of fs.readdirSync(runtimesTargetPreview, { withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(bin|gguf)$/i.test(entry.name)) continue
+    fs.copyFileSync(path.join(runtimesTargetPreview, entry.name), path.join(parkedModels, entry.name))
+    parked += 1
+  }
+  if (parked) log(`parking ${parked} downloaded model file(s)`)
+}
 if (fs.existsSync(outDir)) {
   log(`cleaning previous ${outDir}`)
   // Never touch `data`: it is the user's database, keys and notes.
@@ -190,6 +205,20 @@ for (const model of models) {
   modelsCopied += 1
 }
 if (modelsCopied === 0) log('warning: no models bundled — the app will ask to download them')
+
+// Put back the models the user downloaded from Settings → Local models.
+if (fs.existsSync(parkedModels)) {
+  let restored = 0
+  for (const entry of fs.readdirSync(parkedModels)) {
+    const target = path.join(runtimesTarget, entry)
+    if (!fs.existsSync(target)) {
+      fs.copyFileSync(path.join(parkedModels, entry), target)
+      restored += 1
+    }
+  }
+  fs.rmSync(parkedModels, { recursive: true, force: true })
+  if (restored) log(`restored ${restored} downloaded model file(s)`)
+}
 
 // --------------------------------------------------------------------- icon ---
 const iconSource = path.join(projectDir, 'shelow.ico')

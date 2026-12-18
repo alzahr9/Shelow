@@ -112,25 +112,33 @@ export function latencyProfile(mode: LatencyMode | undefined): LatencyProfile {
  * therefore borrow tiny.en when it is installed, and keep the user's choice for
  * the accuracy passes (re-transcribing a finished note).
  */
+/** English-only weights: their file name carries a `.en` marker (tiny.en, distil-small.en…). */
+export function isEnglishOnlyModel(modelId: string): boolean {
+  return /\.en[.-]/i.test(modelId)
+}
+
 export function liveModelId(settings: AppSettings): string {
   const asr = settings.engines.asr
   if (asr.engine !== 'local-whisper') return asr.modelId
   if (settings.latency !== 'instant') return asr.modelId
   const configured = asr.modelId ?? ''
-  if (!/base|small|distil|medium|large/i.test(configured)) return configured
-  for (const candidate of ['ggml-tiny.en-q5_1.bin', 'ggml-tiny-q5_1.bin']) {
-    try {
-      if (fs.existsSync(modelFile(candidate))) return candidate
-    } catch {
-      /* not installed */
-    }
-  }
-  return configured
+  const englishOnly = isEnglishOnlyModel(configured)
+  if (englishOnly && !/base|small|distil|medium|large/i.test(configured)) return configured
+  // Instant mode may borrow a tiny model — but only one of the same language
+  // family. Swapping a multilingual pick for tiny.en made Spanish come back as
+  // "[BLANK_AUDIO]" (the English-only weights ignore the language setting).
+  const tiny = tinyModelId(!englishOnly)
+  return tiny ?? configured
 }
 
-/** The smallest installed whisper, or null when only the big models are here. */
-export function tinyModelId(): string | null {
-  for (const candidate of ['ggml-tiny.en-q5_1.bin', 'ggml-tiny-q5_1.bin']) {
+/**
+ * The smallest installed whisper that speaks the same language as `preferMulti`,
+ * or null. English setups may fall back to the multilingual tiny; a multilingual
+ * setup never gets the English-only one.
+ */
+export function tinyModelId(preferMulti = false): string | null {
+  const candidates = preferMulti ? ['ggml-tiny-q5_1.bin'] : ['ggml-tiny.en-q5_1.bin', 'ggml-tiny-q5_1.bin']
+  for (const candidate of candidates) {
     try {
       if (fs.existsSync(modelFile(candidate))) return candidate
     } catch {
@@ -274,7 +282,7 @@ export class Recorder {
       // Provisional rows only need to be roughly right, so they run on the
       // smallest on-device model that exists — even when the finals are on a
       // hosted engine. Cloud partials were the biggest quota waste of all.
-      const tiny = tinyModelId()
+      const tiny = tinyModelId(!isEnglishOnlyModel(liveModel))
       if (tiny) {
         this.partialEngines.set(
           source,

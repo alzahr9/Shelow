@@ -298,6 +298,8 @@ export interface CaptureStartOptions {
   noteId: string
   mic: boolean
   system: boolean
+  /** Where the main process writes the raw 16-bit audio safety copy. */
+  spoolDir?: string
 }
 
 /** Live state of the audio pipeline, mirrored into the UI. */
@@ -358,5 +360,4 @@ export interface ModelProgress {
   done: boolean
   error?: string
 }
-
 

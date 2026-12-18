@@ -178,6 +178,27 @@ export interface RemoteAsrOptions {
   baseUrl?: string
 }
 
+/**
+ * Hosted transcription quotas are per organisation, not per recorder: the mic
+ * and the meeting share one bucket. A slot gate keeps both engines inside the
+ * plan's requests-per-minute instead of letting them race into 429s.
+ */
+let remoteNextSlot = 0
+let remoteIntervalMs = 0
+
+export function setRemoteRequestInterval(ms: number): void {
+  remoteIntervalMs = Math.max(0, ms)
+  if (remoteIntervalMs === 0) remoteNextSlot = 0
+}
+
+async function waitForRemoteSlot(): Promise<void> {
+  if (remoteIntervalMs <= 0) return
+  const now = Date.now()
+  const wait = Math.max(0, remoteNextSlot - now)
+  remoteNextSlot = Math.max(now, remoteNextSlot) + remoteIntervalMs
+  if (wait > 0) await delay(wait)
+}
+
 /** Groq / OpenAI Whisper over their OpenAI-compatible audio endpoint. */
 export class RemoteWhisper {
   /** Set while the provider is telling us to slow down; the pipeline skips
@@ -192,12 +213,12 @@ export class RemoteWhisper {
 
   private retryDelayMs(header: string | null, body: string): number {
     const fromHeader = header ? Number.parseFloat(header) * 1000 : Number.NaN
-    if (Number.isFinite(fromHeader) && fromHeader > 0) return Math.min(fromHeader, 8_000)
+    if (Number.isFinite(fromHeader) && fromHeader > 0) return Math.min(fromHeader, 30_000)
     const match = /try again in ([0-9.]+)\s*(ms|s)/i.exec(body)
     if (match) {
       const value = Number.parseFloat(match[1])
       const ms = match[2].toLowerCase() === 'ms' ? value : value * 1000
-      if (Number.isFinite(ms)) return Math.min(Math.max(ms, 250), 8_000)
+      if (Number.isFinite(ms)) return Math.min(Math.max(ms, 250), 30_000)
     }
     return 1_500
   }
@@ -222,11 +243,24 @@ export class RemoteWhisper {
     let response: Response | null = null
     let detail = ''
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      response = await fetch(`${base}/audio/transcriptions`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${this.options.apiKey}` },
-        body: form
-      })
+      await waitForRemoteSlot()
+      try {
+        response = await fetch(`${base}/audio/transcriptions`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${this.options.apiKey}` },
+          body: form,
+          // A socket that never answers used to hold a worker for minutes and
+          // wedge the whole queue. Fail fast and retry instead.
+          signal: AbortSignal.timeout(60_000)
+        })
+      } catch (error) {
+        detail = error instanceof Error ? error.message : String(error)
+        console.warn('[asr] request failed', detail)
+        response = null
+        if (attempt === 3) break
+        await delay(1_000 * (attempt + 1))
+        continue
+      }
       if (response.ok) {
         this.limitedUntil = 0
         break
@@ -237,13 +271,14 @@ export class RemoteWhisper {
       if (response.status !== 429) break
       const waitMs = this.retryDelayMs(response.headers.get('retry-after'), detail)
       this.limitedUntil = Date.now() + waitMs
+      console.warn(`[asr] ${this.options.provider} ${response.status} — waiting ${waitMs} ms (attempt ${attempt + 1})`)
       if (attempt === 3) break
       await delay(waitMs)
     }
 
     if (!response || !response.ok) {
       const status = response?.status ?? 0
-      throw new Error(`${this.options.provider} transcription failed: ${status} ${detail.slice(0, 300)}`)
+      throw new Error(`${this.options.provider} transcription failed: ${status || 'network'} ${detail.slice(0, 300)}`)
     }
 
     const payload = (await response.json()) as { text?: string }
@@ -269,4 +304,3 @@ export async function warmup(engine: AsrEngine): Promise<void> {
   await engine.ensureStarted()
   await delay(0)
 }
-

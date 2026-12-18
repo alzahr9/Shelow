@@ -79,15 +79,20 @@ const pipelinePath = process.env.GC_SELFTEST_PIPELINE
       }
       const recorder = new Recorder()
       const ai = new AiService(store, () => settings, () => undefined)
+      let summaryFailed = false
+      const spoolDir = path.join(app.getPath('userData'), 'spool')
       recorder.onBatchComplete = (id) => {
         log({ kind: 'once-batch-complete', segments: store.listSegments(id).length })
         if (settings.autoSummarize) {
-          void ai.summarizeNote(id).catch((error) => log({ kind: 'once-summary-error', message: String(error) }))
+          void ai.summarizeNote(id).catch((error) => {
+            summaryFailed = true
+            log({ kind: 'once-summary-error', message: String(error) })
+          })
         }
       }
       const { pcm } = decodeWav(fs.readFileSync(process.env.GC_SELFTEST_ONCE as string))
       const note = store.createNote({ title: 'Once', source: 'meeting', startedAt: Date.now() })
-      await recorder.start(store, settings, { noteId: note.id, mic: true, system: false })
+      await recorder.start(store, settings, { noteId: note.id, mic: true, system: false, spoolDir })
       const chunk = 1600
       for (let index = 0; index < pcm.length; index += chunk) {
         recorder.push('mic', pcm.subarray(index, Math.min(index + chunk, pcm.length)))
@@ -96,11 +101,16 @@ const pipelinePath = process.env.GC_SELFTEST_PIPELINE
       const began = Date.now()
       await recorder.stop()
       log({ kind: 'once', stopMs: Date.now() - began, activeAfterStop: recorder.current.active })
+      const spoolFiles = fs.existsSync(spoolDir) ? fs.readdirSync(spoolDir) : []
+      log({
+        kind: 'once-spool',
+        files: spoolFiles.map((name) => ({ name, bytes: fs.statSync(path.join(spoolDir, name)).size }))
+      })
       const deadline = Date.now() + 180_000
       let summary = ''
       while (Date.now() < deadline) {
         summary = store.getNote(note.id)?.summary ?? ''
-        if (summary) break
+        if (summary || summaryFailed) break
         await new Promise((resolve) => setTimeout(resolve, 1500))
       }
       log({
@@ -462,7 +472,6 @@ const pipelinePath = process.env.GC_SELFTEST_PIPELINE
   app.quit()
   return true
 }
-
 
 
 

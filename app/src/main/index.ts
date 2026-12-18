@@ -7,6 +7,7 @@ import type { AiEvent, AppInfo, AppSettings, CaptureSource, CaptureStartOptions,
 import { Store } from './db'
 import { AiService, REMOTE_PRESETS, modelForEngine } from './ai/service'
 import { Recorder } from './pipeline'
+import { initLog } from './log'
 import { runProbe } from './probe'
 import { runSelfTest } from './selftest'
 import { defaultSettings } from './settings'
@@ -232,6 +233,18 @@ function applyPortableMode(): void {
 }
 
 applyPortableMode()
+
+// Test hook: lets a development run use its own profile (database, logs, spool)
+// while the packaged app is open, so the single-instance lock stays untouched.
+if (process.env.SHELOW_USER_DATA) {
+  try {
+    fs.mkdirSync(process.env.SHELOW_USER_DATA, { recursive: true })
+    app.setPath('userData', process.env.SHELOW_USER_DATA)
+    console.log('[profile] user data →', process.env.SHELOW_USER_DATA)
+  } catch (error) {
+    console.error('[profile] could not use SHELOW_USER_DATA', error)
+  }
+}
 
 function dbFile(): string {
   return path.join(app.getPath('userData'), 'shelow.db')
@@ -665,7 +678,10 @@ function registerIpc(): void {
   ipcMain.handle('captions:available', () => liveCaptionsAvailable())
 
   ipcMain.handle('capture:start', async (_event, options: CaptureStartOptions) => {
-    const state = await recorder.start(getStore(), getStore().getSettings(defaultSettings), options)
+    const state = await recorder.start(getStore(), getStore().getSettings(defaultSettings), {
+      ...options,
+      spoolDir: path.join(app.getPath('userData'), 'spool')
+    })
     // The caption window is useful the moment recording starts, so open it here
     // instead of making the user hunt for it mid-call.
     const live = getSettings()
@@ -748,6 +764,7 @@ if (!singleInstance) {
   app.whenReady().then(async () => {
 
     if (await runSelfTest()) return
+    initLog(path.join(app.getPath('userData'), 'logs'))
     await startRendererServer()
     initCaptions({
       url: () => rendererUrl(),

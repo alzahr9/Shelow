@@ -32,6 +32,8 @@ interface SourceGraph {
   node: AudioWorkletNode
   resampler: LinearResampler
   active: boolean
+  /** Wall time of the last worklet batch — the input to the stall watchdog. */
+  lastFrameAt: number
 }
 
 /**
@@ -79,14 +81,85 @@ class LinearResampler {
 export class Capture {
   private graphs: SourceGraph[] = []
   private stopped = false
+  private opts: (CaptureOptions & { micDeviceId?: string | null }) | null = null
+  private timer: ReturnType<typeof setInterval> | null = null
+  private rebuilding = new Set<'mic' | 'system'>()
 
   get sources(): string[] {
     return this.graphs.map((graph) => graph.source)
   }
 
+  configure(options: CaptureOptions & { micDeviceId?: string | null }): void {
+    this.opts = options
+  }
+
+  /**
+   * Watches the capture graph. Windows can stop delivering frames without
+   * ending the track (device switch, lock screen, driver hiccup). Re-opening
+   * the graph keeps the same note alive instead of silently recording silence.
+   */
+  startWatchdog(): void {
+    if (this.timer) return
+    this.timer = setInterval(() => {
+      const now = Date.now()
+      for (const graph of this.graphs) {
+        if (graph.active && now - graph.lastFrameAt > 12_000) void this.rebuild(graph.source)
+      }
+    }, 4_000)
+    navigator.mediaDevices.addEventListener('devicechange', this.onDeviceChange)
+  }
+
+  private onDeviceChange = (): void => {
+    for (const graph of [...this.graphs]) void this.rebuild(graph.source)
+  }
+
+  private async teardown(graph: SourceGraph): Promise<void> {
+    graph.active = false
+    graph.node.port.onmessage = null
+    try {
+      graph.node.disconnect()
+    } catch {
+      /* already gone */
+    }
+    for (const track of graph.stream.getTracks()) track.stop()
+    await graph.context.close().catch(() => undefined)
+  }
+
+  /** Re-opens one source without ending the recording. */
+  async rebuild(source: 'mic' | 'system'): Promise<void> {
+    if (this.stopped || !this.opts || this.rebuilding.has(source)) return
+    this.rebuilding.add(source)
+    try {
+      const old = this.graphs.find((graph) => graph.source === source)
+      if (old) {
+        this.graphs = this.graphs.filter((graph) => graph !== old)
+        await this.teardown(old)
+      }
+      const stream =
+        source === 'mic' ? await openMic(this.opts.micDeviceId, this.opts.noiseSuppression) : await openSystem()
+      const graph = await buildGraph(source, stream, this.opts.onLevel, (s) => void this.rebuild(s))
+      if (this.stopped) {
+        await this.teardown(graph)
+        return
+      }
+      this.graphs.push(graph)
+      console.warn('[capture] restarted', source)
+    } catch (error) {
+      console.warn('[capture] restart failed', source, error)
+      this.opts.onEnded?.(source)
+    } finally {
+      this.rebuilding.delete(source)
+    }
+  }
+
   async stop(): Promise<void> {
     if (this.stopped) return
     this.stopped = true
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+    navigator.mediaDevices.removeEventListener('devicechange', this.onDeviceChange)
     for (const graph of this.graphs) {
       graph.active = false
       graph.node.port.onmessage = null
@@ -106,7 +179,7 @@ async function buildGraph(
   source: 'mic' | 'system',
   stream: MediaStream,
   onLevel?: (source: 'mic' | 'system', peak: number) => void,
-  onEnded?: (source: 'mic' | 'system') => void
+  onRestart?: (source: 'mic' | 'system') => void
 ): Promise<SourceGraph> {
   const context = new AudioContext({ sampleRate: TARGET_RATE, latencyHint: 'interactive' })
   await context.audioWorklet.addModule('/audio/worklet.js')
@@ -128,10 +201,11 @@ async function buildGraph(
   sink.connect(context.destination)
 
   const resampler = new LinearResampler(context.sampleRate, TARGET_RATE)
-  const graph: SourceGraph = { source, context, stream, node, resampler, active: true }
+  const graph: SourceGraph = { source, context, stream, node, resampler, active: true, lastFrameAt: Date.now() }
 
   node.port.onmessage = (event: MessageEvent<Float32Array>) => {
     if (!graph.active) return
+    graph.lastFrameAt = Date.now()
     const samples = resampler.process(event.data)
     if (samples.length === 0) return
     onLevel?.(source, peakOf(samples))
@@ -142,8 +216,11 @@ async function buildGraph(
     track.onended = () => {
       if (!graph.active) return
       graph.active = false
-      onEnded?.(source)
+      onRestart?.(source)
     }
+  }
+  context.onstatechange = () => {
+    if (graph.active && context.state === 'suspended') void context.resume().catch(() => undefined)
   }
 
   return graph
@@ -223,7 +300,7 @@ export async function startCapture(
   if (options.mic) {
     try {
       const stream = await openMic(options.micDeviceId, options.noiseSuppression)
-      const graph = await buildGraph('mic', stream, options.onLevel, options.onEnded)
+      const graph = await buildGraph('mic', stream, options.onLevel, (source) => void capture.rebuild(source))
       ;(capture as unknown as { graphs: SourceGraph[] }).graphs.push(graph)
       mic = true
     } catch (error) {
@@ -234,7 +311,7 @@ export async function startCapture(
   if (options.system) {
     try {
       const stream = await openSystem()
-      const graph = await buildGraph('system', stream, options.onLevel, options.onEnded)
+      const graph = await buildGraph('system', stream, options.onLevel, (source) => void capture.rebuild(source))
       ;(capture as unknown as { graphs: SourceGraph[] }).graphs.push(graph)
       system = true
     } catch (error) {
@@ -247,6 +324,8 @@ export async function startCapture(
     throw new Error(warnings.join(' · ') || 'no audio source could be opened')
   }
 
+  capture.configure(options)
+  capture.startWatchdog()
   return { capture, mic, system, warnings }
 }
 

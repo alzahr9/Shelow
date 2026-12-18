@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { Segmenter, type SpeechSegment } from './audio/vad'
 import { encodeWav } from './audio/wav'
 import fs from 'node:fs'
+import path from 'node:path'
 import { cpuThreads, modelFile } from './engines/runtime'
-import { LocalWhisper, RemoteWhisper, type AsrEngine } from './engines/asr'
+import { LocalWhisper, RemoteWhisper, setRemoteRequestInterval, type AsrEngine } from './engines/asr'
 import { LiveCaptionsSource, openLiveCaptions } from './engines/live-captions'
 import type { Store } from './db'
 import type { AppSettings, CaptureSource, CaptureStartOptions, CaptureState, TranscriptSegment } from '@shared/types'
+import { logLine } from './log'
 
 export type { CaptureSource, CaptureStartOptions, CaptureState }
 
@@ -24,6 +26,20 @@ interface QueueItem {
 
 const SOURCE_SPEAKER: Record<CaptureSource, string> = { mic: 'You', system: 'Them' }
 const PROMPT_TAIL = 220
+
+/** Writes one 100 ms batch as 16-bit little-endian mono PCM. */
+function writeSpool(fd: number, samples: Float32Array): void {
+  const buffer = Buffer.allocUnsafe(samples.length * 2)
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = Math.max(-1, Math.min(1, samples[index]))
+    buffer.writeInt16LE(Math.round(value < 0 ? value * 0x8000 : value * 0x7fff), index * 2)
+  }
+  try {
+    fs.writeSync(fd, buffer)
+  } catch {
+    /* a disk hiccup must not stop the transcript */
+  }
+}
 
 /** Builds the configured transcription engine; falls back to on-device whisper. */
 /** How hard the app listens: low sensitivity needs a louder voice to open a segment. */
@@ -186,6 +202,10 @@ export class Recorder {
   private captionSource: LiveCaptionsSource | null = null
   private captionPartialId = ''
   private concurrency = 1
+  /** Every sample is also written to disk as 16-bit mono PCM, so an ASR outage
+   *  never costs the audio itself — the spool can be re-transcribed later. */
+  private spool = new Map<CaptureSource, { fd: number; file: string }>()
+  private spoolDir = ''
   private state: CaptureState = {
     active: false,
     noteId: null,
@@ -244,13 +264,17 @@ export class Recorder {
       ...settings,
       engines: { ...settings.engines, asr: { ...settings.engines.asr, modelId: liveModel } }
     }
+    // Hosted plans cap requests per minute per organisation: the mic and the
+    // meeting share that ceiling, so pace finals instead of racing into 429s.
+    const asrEngineId = settings.engines.asr.engine
+    setRemoteRequestInterval(asrEngineId === 'groq-whisper' ? 3_200 : asrEngineId === 'openai-whisper' ? 200 : 0)
     for (const source of this.segmenters.keys()) {
       const engine = createAsrEngine(liveSettings, { language: this.language })
       this.engines.set(source, engine)
       // Provisional rows only need to be roughly right, so they run on the
-      // smallest model that exists. On CPU that is ~2x cheaper per pass, which
-      // keeps the growing-line updates from starving the real transcript.
-      const tiny = engine instanceof LocalWhisper ? tinyModelId() : null
+      // smallest on-device model that exists — even when the finals are on a
+      // hosted engine. Cloud partials were the biggest quota waste of all.
+      const tiny = tinyModelId()
       if (tiny) {
         this.partialEngines.set(
           source,
@@ -262,6 +286,15 @@ export class Recorder {
             threads: Math.max(2, Math.floor(cpuThreads() / 3))
           })
         )
+      }
+    }
+    this.closeSpool()
+    this.spoolDir = options.spoolDir ?? this.spoolDir
+    if (this.spoolDir) {
+      try {
+        fs.mkdirSync(this.spoolDir, { recursive: true })
+      } catch {
+        /* spool is a safety net, not a requirement */
       }
     }
 
@@ -278,6 +311,19 @@ export class Recorder {
       source: captionsSource ? 'windows-captions' : 'audio'
     }
     this.emit()
+    logLine(
+      'pipeline',
+      'start',
+      JSON.stringify({
+        noteId: options.noteId,
+        engine: asrEngineId,
+        latency: settings.latency,
+        mic: options.mic,
+        system: options.system,
+        partials: this.partialEngines.size > 0,
+        spool: Boolean(this.spoolDir)
+      })
+    )
 
     if (captionsSource) {
       // No audio, no model: the OS already transcribed the room, we only read it.
@@ -306,13 +352,16 @@ export class Recorder {
     if (!this.state.active) return
     const segmenter = this.segmenters.get(source)
     if (!segmenter) return
+    if (this.spoolDir && this.state.noteId && !this.spool.has(source)) this.openSpool(source)
+    const slot = this.spool.get(source)
+    if (slot) writeSpool(slot.fd, samples)
     const segments = segmenter.push(samples)
     if (process.env.GC_DEBUG_PIPELINE && segments.length > 0) {
       console.log('[pipeline] segments from push', segments.length, segments.map((s) => `${s.startMs}-${s.endMs}`).join(','))
     }
     for (const segment of segments) {
-      if (segment.peak < 0.015 && this.queue.length > 6) continue
       this.queue.push({ source, segment, kind: 'final' })
+      logLine('vad', source, `${segment.startMs}-${segment.endMs}ms`, `peak ${segment.peak.toFixed(3)}`, `queue ${this.queue.length}`)
     }
     this.maybeEnqueuePartial(source, segmenter)
     if (this.queue.length > 0) void this.startDrain()
@@ -390,6 +439,7 @@ export class Recorder {
     this.segmenters.clear()
     const sessionAtStop = this.session
     this.state.active = false
+    this.closeSpool()
     this.emit()
     // Detach the remaining work: the user gets the UI back immediately and the
     // queued utterances finish with the engine that started them, so a new
@@ -521,10 +571,9 @@ export class Recorder {
     }
   }
   private async transcribe(item: QueueItem): Promise<void> {
-    const engine =
-      (item.kind === 'partial' ? this.partialEngines.get(item.source) : null) ??
-      this.engines.get(item.source) ??
-      null
+    // Partials only ever run on the local tiny model: proofreading a sentence
+    // with a hosted API burned the quota the finals needed.
+    const engine = item.kind === 'partial' ? this.partialEngines.get(item.source) ?? null : this.engines.get(item.source) ?? null
     await this.transcribeItem(engine, this.store, this.state.noteId ?? undefined, item, this.session)
   }
 
@@ -547,6 +596,7 @@ export class Recorder {
       prompt: this.buildPrompt(item.source)
     })
     const text = result.text.trim()
+    logLine('asr', item.kind, item.source, `${item.segment.startMs}-${item.segment.endMs}ms`, `${result.elapsedMs}ms`, JSON.stringify(text.slice(0, 80)))
     if (process.env.GC_DEBUG_PIPELINE) console.log('[pipeline] result', result.elapsedMs, item.kind, JSON.stringify(text.slice(0, 120)))
     if (!text) return
 
@@ -599,8 +649,32 @@ export class Recorder {
   }
 
   private fail(message: string): void {
+    logLine('fail', message)
     this.state.lastError = message
     this.emit()
+  }
+
+  private openSpool(source: CaptureSource): void {
+    if (!this.spoolDir || !this.state.noteId || this.spool.has(source)) return
+    try {
+      const file = path.join(this.spoolDir, `${this.state.noteId}-${source}.pcm16`)
+      const fd = fs.openSync(file, 'a')
+      this.spool.set(source, { fd, file })
+      logLine('spool', 'writing', file)
+    } catch (error) {
+      logLine('spool', 'open failed', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  private closeSpool(): void {
+    for (const slot of this.spool.values()) {
+      try {
+        fs.closeSync(slot.fd)
+      } catch {
+        /* already closed */
+      }
+    }
+    this.spool.clear()
   }
 
   private emit(): void {
@@ -613,5 +687,4 @@ export class Recorder {
     }
   }
 }
-
 

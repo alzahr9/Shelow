@@ -528,12 +528,39 @@ function noteToMarkdown(noteId: string): string {
  */
 function normalizeSettings(settings: AppSettings): AppSettings {
   const engines = structuredClone(settings.engines)
-  const asrLadder = ['ggml-base.en-q5_1.bin', 'ggml-small.en-q5_1.bin', 'ggml-distil-small.en.bin']
+  // Multilingual first: a fresh install should speak English and Spanish before
+  // it speaks only English. English-only models stay as the last resort.
+  const asrLadder = [
+    'ggml-base-q5_1.bin',
+    'ggml-tiny-q5_1.bin',
+    'ggml-small-q5_1.bin',
+    'ggml-base.en-q5_1.bin',
+    'ggml-small.en-q5_1.bin',
+    'ggml-distil-small.en.bin'
+  ]
   // Only local engines point at downloaded files; a hosted model name must never
   // be rewritten into a local weights name (the API answers 404 for that).
   if (engines.asr.engine === 'local-whisper' && /\.(bin|gguf)$/i.test(engines.asr.modelId) && !fs.existsSync(modelPath(engines.asr.modelId))) {
     const fallback = asrLadder.find((id) => fs.existsSync(modelPath(id)))
     if (fallback) engines.asr.modelId = fallback
+  }
+  // "Spoken language" used to be a free-text box; people typed "English Spanish".
+  // The setting is one Whisper language token or `auto`, anything else means auto.
+  const SPOKEN = new Set([
+    'auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'pl', 'ru', 'uk', 'zh', 'ja', 'ko', 'ar',
+    'hi', 'tr', 'vi', 'th', 'id', 'ms', 'sv', 'da', 'no', 'fi', 'cs', 'hu', 'ro', 'el', 'he'
+  ])
+  const spoken = String(settings.transcriptionLanguage ?? 'auto').trim().toLowerCase()
+  const transcriptionLanguage = SPOKEN.has(spoken) ? spoken : 'auto'
+  // Auto (and any non-English language) only works on a multilingual model. If an
+  // English-only model is selected, move to a multilingual one that exists.
+  if (
+    engines.asr.engine === 'local-whisper' &&
+    transcriptionLanguage !== 'en' &&
+    /\.en[.-]/i.test(engines.asr.modelId)
+  ) {
+    const multi = ['ggml-base-q5_1.bin', 'ggml-tiny-q5_1.bin', 'ggml-small-q5_1.bin'].find((id) => fs.existsSync(modelPath(id)))
+    if (multi) engines.asr.modelId = multi
   }
   if (engines.asr.engine !== 'local-whisper' && /\.(bin|gguf)$/i.test(engines.asr.modelId)) {
     engines.asr.modelId = engines.asr.engine === 'groq-whisper' ? 'whisper-large-v3-turbo' : 'whisper-1'
@@ -560,6 +587,7 @@ function normalizeSettings(settings: AppSettings): AppSettings {
     latency: settings.latency === 'quality' || settings.latency === 'balanced' ? settings.latency : 'instant',
     captionsOpacity: clampOpacity(settings.captionsOpacity),
     captionsAlwaysOnTop: settings.captionsAlwaysOnTop !== false,
+    transcriptionLanguage,
     hotkeys,
     engines
   }

@@ -41,7 +41,8 @@ export const defaultSettings: AppSettings = {
     settings: 'CommandOrControl+Alt+,'
   },
   engines: {
-    asr: { engine: 'local-whisper', modelId: 'ggml-base.en-q5_1.bin', language: 'auto' },
+    asr: { engine: 'local-whisper', modelId: 'ggml-base-q5_1.bin', language: 'auto' },
     llm: { engine: 'local-llama', model: 'qwen2.5-3b-instruct-q4_k_m.gguf', temperature: 0.2, maxTokens: 2048 }
   }
 }
+

@@ -84,7 +84,7 @@ const defaultSettings: AppSettings = {
   engines: {
     asr: {
       engine: 'local-whisper',
-      modelId: 'ggml-base.en-q5_1.bin',
+      modelId: 'ggml-base-q5_1.bin',
       language: 'auto'
     },
     llm: {
@@ -186,6 +186,7 @@ export function toast(text: string, tone: Toast['tone'] = 'info', ttlMs = 4200):
 export function dismissToast(): void {
   if (store.get().toast) store.set({ toast: null })
 }
+
 
 
 

@@ -185,15 +185,17 @@ for (const binary of binaries) {
 }
 
 const models = slim
-  ? ['ggml-tiny.en-q5_1.bin', 'ggml-base.en-q5_1.bin']
+  ? ['ggml-tiny-q5_1.bin', 'ggml-base-q5_1.bin', 'ggml-tiny.en-q5_1.bin', 'ggml-base.en-q5_1.bin']
   : [
+      'ggml-tiny-q5_1.bin',
+      'ggml-base-q5_1.bin',
       'ggml-tiny.en-q5_1.bin',
       'ggml-base.en-q5_1.bin',
       'ggml-small.en-q5_1.bin',
       'ggml-distil-small.en.bin',
       'qwen2.5-3b-instruct-q4_k_m.gguf'
     ]
-if (slim) log('slim build: no language model bundled, only whisper tiny + base')
+if (slim) log('slim build: no language model bundled — whisper multilingual tiny + base and English tiny + base are included')
 let modelsCopied = 0
 for (const model of models) {
   const source = path.join(runtimesSource, model)

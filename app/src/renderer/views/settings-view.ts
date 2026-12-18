@@ -18,6 +18,40 @@ import { listAudioInputs, testMicrophone } from '../audio/capture'
 import { LANGUAGES, normaliseLang, type Lang } from '../i18n'
 import { t } from '../t'
 
+/** Whisper takes ONE language per call; `auto` lets it detect it on every chunk. */
+const SPOKEN_LANGUAGES: Array<{ code: string; label: string }> = [
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Spanish — Español' },
+  { code: 'auto', label: 'Auto — detect the language (multilingual)' },
+  { code: 'fr', label: 'French — Français' },
+  { code: 'de', label: 'German — Deutsch' },
+  { code: 'pt', label: 'Portuguese — Português' },
+  { code: 'it', label: 'Italian — Italiano' },
+  { code: 'nl', label: 'Dutch — Nederlands' },
+  { code: 'ru', label: 'Russian — Русский' },
+  { code: 'uk', label: 'Ukrainian — Українська' },
+  { code: 'zh', label: 'Chinese — 中文' },
+  { code: 'ja', label: 'Japanese — 日本語' },
+  { code: 'ko', label: 'Korean — 한국어' },
+  { code: 'ar', label: 'Arabic — العربية' },
+  { code: 'hi', label: 'Hindi — हिन्दी' },
+  { code: 'tr', label: 'Turkish — Türkçe' },
+  { code: 'vi', label: 'Vietnamese — Tiếng Việt' },
+  { code: 'th', label: 'Thai — ไทย' },
+  { code: 'id', label: 'Indonesian' },
+  { code: 'ms', label: 'Malay' },
+  { code: 'pl', label: 'Polish — Polski' },
+  { code: 'sv', label: 'Swedish — Svenska' },
+  { code: 'da', label: 'Danish — Dansk' },
+  { code: 'no', label: 'Norwegian — Norsk' },
+  { code: 'fi', label: 'Finnish — Suomi' },
+  { code: 'cs', label: 'Czech — Čeština' },
+  { code: 'hu', label: 'Hungarian — Magyar' },
+  { code: 'ro', label: 'Romanian — Română' },
+  { code: 'el', label: 'Greek — Ελληνικά' },
+  { code: 'he', label: 'Hebrew — עברית' }
+]
+
 function formatSize(bytes: number): string {
   if (!bytes) return ''
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
@@ -765,7 +799,43 @@ export function SettingsView() {
         <div class="row">
           <label class="field">
             <span>Spoken language</span>
-            <input class="input" value=${settings.transcriptionLanguage} onInput=${(e: Event) => patch({ transcriptionLanguage: (e.target as HTMLInputElement).value })} />
+            ${(() => {
+              const known = SPOKEN_LANGUAGES.some((item) => item.code === settings.transcriptionLanguage)
+              const spoken = known ? settings.transcriptionLanguage : 'auto'
+              const model = asrModels.find((m) => m.id === asr.modelId)
+              const wrongModel = asr.engine === 'local-whisper' && spoken !== 'en' && model?.language === 'en'
+              return html`<select
+                  class="input"
+                  value=${spoken}
+                  onChange=${(e: Event) => {
+                    const code = (e.target as HTMLSelectElement).value
+                    const next: AppSettings = { ...settings, transcriptionLanguage: code }
+                    if (code !== 'en' && asr.engine === 'local-whisper') {
+                      const current = asrModels.find((m) => m.id === asr.modelId)
+                      if (current?.language === 'en') {
+                        const multi =
+                          asrModels.find((m) => m.id === 'ggml-base-q5_1.bin' && m.present) ??
+                          asrModels.find((m) => m.language === 'multi' && m.present)
+                        if (multi) {
+                          next.engines = { ...settings.engines, asr: { ...settings.engines.asr, modelId: multi.id } }
+                        }
+                      }
+                    }
+                    void save(next)
+                  }}
+                >
+                  ${SPOKEN_LANGUAGES.map(
+                    (item) => html`<option value=${item.code} selected=${item.code === spoken}>${item.label}</option>`
+                  )}
+                </select>
+                <span class="hint">
+                  ${wrongModel
+                    ? 'This model only speaks English. Pick a multilingual model (Whisper base multilingual) or download one in Local models.'
+                    : spoken === 'auto'
+                      ? 'Detects the language on every chunk — use it for meetings that switch between English and Spanish.'
+                      : 'One language per recording. Pick Auto for meetings that mix languages.'}
+                </span>`
+            })()}
           </label>
           <label class="field">
             <span>Names and terms to spell correctly</span>

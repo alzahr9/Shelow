@@ -40,51 +40,6 @@ const BARTOWSKI = 'https://huggingface.co/bartowski'
 export const MODELS: ModelSpec[] = [
   // ---------------------------------------------------------------- speech ---
   {
-    id: 'ggml-tiny.en-q5_1.bin',
-    name: 'Whisper tiny.en',
-    kind: 'asr',
-    tier: 'lightweight',
-    language: 'en',
-    bytes: 32_166_155,
-    ramGb: 0.35,
-    url: `${WHISPER}/ggml-tiny.en-q5_1.bin`,
-    note: 'Smallest English model. Very fast, rough with names and accents.'
-  },
-  {
-    id: 'ggml-base.en-q5_1.bin',
-    name: 'Whisper base.en',
-    kind: 'asr',
-    tier: 'fast',
-    language: 'en',
-    bytes: 59_721_011,
-    ramGb: 0.5,
-    url: `${WHISPER}/ggml-base.en-q5_1.bin`,
-    note: 'Keeps up with live speech on a laptop CPU. The default for English.',
-    recommended: true
-  },
-  {
-    id: 'ggml-small.en-q5_1.bin',
-    name: 'Whisper small.en',
-    kind: 'asr',
-    tier: 'quality',
-    language: 'en',
-    bytes: 190_098_681,
-    ramGb: 0.9,
-    url: `${WHISPER}/ggml-small.en-q5_1.bin`,
-    note: 'Clearly better wording, about 3x slower — best for re-transcribing a finished call.'
-  },
-  {
-    id: 'ggml-small.en-q8_0.bin',
-    name: 'Whisper small.en (q8)',
-    kind: 'asr',
-    tier: 'quality',
-    language: 'en',
-    bytes: 264_477_561,
-    ramGb: 1.0,
-    url: `${WHISPER}/ggml-small.en-q8_0.bin`,
-    note: 'Small.en at higher precision (q8_0) — a little sharper than the q5_1 at the same speed.'
-  },
-  {
     id: 'ggml-tiny-q5_1.bin',
     name: 'Whisper tiny (multilingual)',
     kind: 'asr',
@@ -104,7 +59,8 @@ export const MODELS: ModelSpec[] = [
     bytes: 59_707_625,
     ramGb: 0.6,
     url: `${WHISPER}/ggml-base-q5_1.bin`,
-    note: 'Live-speed multilingual transcription — the pick if meetings switch between English and Spanish.'
+    note: 'Live-speed multilingual transcription — handles English, Spanish and 90+ more languages.',
+    recommended: true
   },
   {
     id: 'ggml-small-q5_1.bin',
@@ -173,6 +129,50 @@ export const MODELS: ModelSpec[] = [
     note: 'The most accurate multilingual Whisper. CPU-only: several times slower than real time — use for re-transcribing a finished recording.'
   },
   {
+    id: 'ggml-tiny.en-q5_1.bin',
+    name: 'Whisper tiny.en',
+    kind: 'asr',
+    tier: 'lightweight',
+    language: 'en',
+    bytes: 32_166_155,
+    ramGb: 0.35,
+    url: `${WHISPER}/ggml-tiny.en-q5_1.bin`,
+    note: 'Smallest English model. Very fast, rough with names and accents.'
+  },
+  {
+    id: 'ggml-base.en-q5_1.bin',
+    name: 'Whisper base.en',
+    kind: 'asr',
+    tier: 'fast',
+    language: 'en',
+    bytes: 59_721_011,
+    ramGb: 0.5,
+    url: `${WHISPER}/ggml-base.en-q5_1.bin`,
+    note: 'Keeps up with live speech on a laptop CPU. The default for English.'
+  },
+  {
+    id: 'ggml-small.en-q5_1.bin',
+    name: 'Whisper small.en',
+    kind: 'asr',
+    tier: 'quality',
+    language: 'en',
+    bytes: 190_098_681,
+    ramGb: 0.9,
+    url: `${WHISPER}/ggml-small.en-q5_1.bin`,
+    note: 'Clearly better wording, about 3x slower — best for re-transcribing a finished call.'
+  },
+  {
+    id: 'ggml-small.en-q8_0.bin',
+    name: 'Whisper small.en (q8)',
+    kind: 'asr',
+    tier: 'quality',
+    language: 'en',
+    bytes: 264_477_561,
+    ramGb: 1.0,
+    url: `${WHISPER}/ggml-small.en-q8_0.bin`,
+    note: 'Small.en at higher precision (q8_0) — a little sharper than the q5_1 at the same speed.'
+  },
+  {
     id: 'ggml-distil-small.en.bin',
     name: 'Distil Whisper small.en',
     kind: 'asr',
@@ -183,7 +183,6 @@ export const MODELS: ModelSpec[] = [
     url: 'https://huggingface.co/distil-whisper/distil-small.en/resolve/main/ggml-distil-small.en.bin',
     note: 'Distilled model: close to small.en accuracy at closer to base.en speed.'
   },
-
   // ------------------------------------------------------------------ text ---
   {
     id: 'SmolLM2-1.7B-Instruct-Q4_K_M.gguf',

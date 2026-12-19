@@ -547,7 +547,7 @@ function normalizeSettings(settings: AppSettings): AppSettings {
   // "Spoken language" used to be a free-text box; people typed "English Spanish".
   // The setting is one Whisper language token or `auto`, anything else means auto.
   const SPOKEN = new Set([
-    'auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'pl', 'ru', 'uk', 'zh', 'ja', 'ko', 'ar',
+    'auto', 'en', 'es', 'en+es', 'fr', 'de', 'it', 'pt', 'nl', 'pl', 'ru', 'uk', 'zh', 'ja', 'ko', 'ar',
     'hi', 'tr', 'vi', 'th', 'id', 'ms', 'sv', 'da', 'no', 'fi', 'cs', 'hu', 'ro', 'el', 'he'
   ])
   const spoken = String(settings.transcriptionLanguage ?? 'auto').trim().toLowerCase()

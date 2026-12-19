@@ -1,7 +1,7 @@
 {
   "name": "shelow",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Shelow - live meeting copilot",
   "main": "./out/main/index.js",
   "author": "Alzahr",

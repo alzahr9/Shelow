@@ -125,13 +125,18 @@ export class LocalWhisper {
   }
 
   async transcribe(wav: Buffer, options: TranscribeOptions = {}): Promise<TranscribeResult> {
+    // Bilingual mode: let Whisper detect, but only accept English or Spanish.
+    // If it comes back as anything else (noodles of Korean, Vietnamese… when a
+    // phone line is noisy) re-run that chunk forced into whichever of the two
+    // the model scored highest.
+    const bilingual = options.language === 'en+es'
     await this.ensureStarted()
     const started = Date.now()
     const form = new FormData()
     form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'segment.wav')
-    form.append('response_format', 'json')
+    form.append('response_format', bilingual ? 'verbose_json' : 'json')
     form.append('temperature', '0')
-    if (options.language && options.language !== 'auto') form.append('language', options.language)
+    if (!bilingual && options.language && options.language !== 'auto') form.append('language', options.language)
     if (options.prompt) form.append('prompt', options.prompt)
 
     let lastError: Error | null = null
@@ -142,8 +147,22 @@ export class LocalWhisper {
           const detail = await response.text().catch(() => '')
           throw new Error(`whisper inference failed: ${response.status} ${detail.slice(0, 300)}`)
         }
-        const payload = (await response.json()) as { text?: string }
+        const payload = (await response.json()) as {
+          text?: string
+          detected_language?: string
+          language_probabilities?: Record<string, number>
+        }
         this.lastUsed = Date.now()
+        if (bilingual) {
+          const detected = String(payload.detected_language ?? '').toLowerCase()
+          if (detected !== 'english' && detected !== 'spanish') {
+            const probs = payload.language_probabilities ?? {}
+            const en = Number(probs.en ?? 0)
+            const es = Number(probs.es ?? 0)
+            const fallback = en > 0 && en >= es ? 'en' : 'es'
+            return this.transcribe(wav, { ...options, language: fallback })
+          }
+        }
         return { text: (payload.text ?? '').trim(), engine: 'local-whisper', elapsedMs: Date.now() - started }
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error))
@@ -234,7 +253,7 @@ export class RemoteWhisper {
     form.append('model', model)
     form.append('response_format', 'json')
     form.append('temperature', '0')
-    if (transcribeOptions.language && transcribeOptions.language !== 'auto') {
+    if (transcribeOptions.language && transcribeOptions.language !== 'auto' && transcribeOptions.language !== 'en+es') {
       form.append('language', transcribeOptions.language)
     }
     if (transcribeOptions.prompt) form.append('prompt', transcribeOptions.prompt)

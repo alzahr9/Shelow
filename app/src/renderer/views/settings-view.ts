@@ -22,6 +22,7 @@ import { t } from '../t'
 const SPOKEN_LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en', label: 'English' },
   { code: 'es', label: 'Spanish — Español' },
+  { code: 'en+es', label: 'English + Spanish — only these two' },
   { code: 'auto', label: 'Auto — detect the language (multilingual)' },
   { code: 'fr', label: 'French — Français' },
   { code: 'de', label: 'German — Deutsch' },
@@ -831,9 +832,11 @@ export function SettingsView() {
                 <span class="hint">
                   ${wrongModel
                     ? 'This model only speaks English. Pick a multilingual model (Whisper base multilingual) or download one in Local models.'
-                    : spoken === 'auto'
-                      ? 'Detects the language on every chunk — use it for meetings that switch between English and Spanish.'
-                      : 'One language per recording. Pick Auto for meetings that mix languages.'}
+                    : spoken === 'en+es'
+                      ? 'Bilingual mode: each chunk is detected between English and Spanish only — anything else is re-transcribed in the closer of the two. Needs a multilingual model.'
+                      : spoken === 'auto'
+                        ? 'Detects the language on every chunk — use it for meetings that switch between English and Spanish.'
+                        : 'One language per recording. Pick Auto for meetings that mix languages.'}
                 </span>`
             })()}
           </label>

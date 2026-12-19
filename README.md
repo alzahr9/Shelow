@@ -11,6 +11,26 @@ OpenAI-compatible endpoint when you want a bigger brain.
 
 ![Live copilot](docs/screenshots/live-copilot.png)
 
+## Download
+
+**Latest: [Shelow 1.2.1 — Windows portable (slim, 330 MB)](https://github.com/alzahr9/Shelow/releases/latest)** — unzip, run
+`Shelow.exe`. The slim build bundles Whisper tiny + base (multilingual) for on-device transcription;
+pick a local LLM or a cloud engine in Settings → Notes and summaries. The full portable build with
+the bundled 3B model is 3–4 GB — build it from source (`node scripts/package.mjs`, below).
+
+## What's new
+
+- **Spoken language selector** — Settings → Transcription → Spoken language: English, Spanish,
+  **English + Spanish**, Auto — then 26 more languages. The old free-text box accepted values
+  Whisper never understood ("English Spanish"); anything unknown now means Auto.
+- **English + Spanish only** — bilingual mode detects each chunk but accepts only English or
+  Spanish; anything else is re-transcribed in whichever of the two scored higher.
+- **Multilingual-first models** — Whisper tiny / base multilingual are the default and bundled in
+  the slim build; the larger multilingual models (small, q8, medium, large-v3-turbo, large-v3)
+  come first in Local models, before the English-only ones.
+- **Fix (1.1.2)** — Instant mode no longer swaps a multilingual Whisper model for the English-only
+  tiny (that produced `[BLANK_AUDIO]` on Spanish audio); repackaging keeps user-downloaded models.
+
 ## What it does
 
 - **Listens to both sides.** Microphone plus system loopback audio, so the other person's voice is
@@ -56,8 +76,8 @@ npm start          # launches Electron against app/out
 ```powershell
 cd app
 node scripts/build.mjs
-node scripts/package.mjs          # full build: offline models included
-node scripts/package.mjs --slim   # slim build: ~0.45 GB, no language model bundled
+node scripts/package.mjs          # full build: offline models included (~3–4 GB)
+node scripts/package.mjs --slim   # slim build: ~0.53 GB — Whisper tiny + base (multilingual), no LLM
 ```
 
 Output goes to `dist/Shelow` (or `dist/Shelow-slim`) next to the repository. Set
@@ -74,6 +94,8 @@ Packaging copies binaries and models from `_tools/dl` at the repository root (gi
 _tools/dl/
   whisper-runtime/           whisper.cpp server build
   llama-runtime/             llama.cpp server build
+  ggml-tiny-q5_1.bin         ~32 MB   multilingual (bundled in slim)
+  ggml-base-q5_1.bin         ~57 MB   multilingual, default (bundled in slim)
   ggml-tiny.en-q5_1.bin      ~32 MB
   ggml-base.en-q5_1.bin      ~60 MB
   ggml-small.en-q5_1.bin     ~181 MB
